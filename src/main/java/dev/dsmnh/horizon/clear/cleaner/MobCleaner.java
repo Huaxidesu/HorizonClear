@@ -409,20 +409,21 @@ public class MobCleaner {
         return new ScanResult(out, named, tamed, boss, namedNames, tamedNames, bossNames);
     }
 
-    /** Conservative admission check for the opt-in density rule; never bypasses normal protection. */
+    /** Conservative public-API admission check for the opt-in density rule. Any uncertainty keeps the mob. */
     public boolean isDensityCandidate(LivingEntity entity) {
         try {
-            if (entity == null || entity instanceof Player || entity instanceof Hanging || entity.isDead() || !entity.isValid()) return false;
-            if (!(entity instanceof Monster || entity instanceof Animals || entity instanceof Villager || entity.getType()==org.bukkit.entity.EntityType.SQUID)) return false;
-            if (entity.hasMetadata("NPC") || entity.hasMetadata("MyPet")) return false;
-            String key=NmsAccess.entityKey(entity); if(key==null)key=entity.getType().getName();
-            Object handle=NmsAccess.handle(entity);
-            if(MobClearConfig.isConfiguredBoss(key,handle) || MobType.isBoss(handle) || MobType.isThaumcraftGolem(handle)) return false;
-            String custom=entity.getCustomName(); if(custom!=null && custom.trim().length()>0) return false;
-            if(entity instanceof Tameable && ((Tameable)entity).isTamed()) return false;
-            if(MobClearConfig.contains(MobClearConfig.exclude,key)) return false;
+            if(entity==null||entity.isDead()||!entity.isValid())return false;
+            if(!(entity instanceof Monster || entity instanceof Animals || entity.getType()==org.bukkit.entity.EntityType.SQUID))return false;
+            if(entity.hasMetadata("NPC")||entity.hasMetadata("MyPet"))return false;
+            String custom=entity.getCustomName(); if(custom!=null&&custom.trim().length()>0)return false;
+            if(entity instanceof Tameable && ((Tameable)entity).isTamed())return false;
+            if(entity instanceof org.bukkit.entity.Golem || entity instanceof org.bukkit.entity.EnderDragon || entity instanceof org.bukkit.entity.Wither || entity instanceof org.bukkit.entity.ComplexLivingEntity)return false;
+            for(Class<?> c=entity.getClass();c!=null&&c!=Object.class;c=c.getSuperclass()){
+                String n=c.getSimpleName().toLowerCase(Locale.ROOT);
+                if(n.contains("boss")||n.contains("golem")||n.contains("trunk")||n.contains("thaumcraft"))return false;
+            }
             return true;
-        } catch(Throwable ignored){ return false; }
+        } catch(Throwable t){ this.plugin.getLogger().warning("[density] protection check failed closed: "+t); return false; }
     }
 
     /**
