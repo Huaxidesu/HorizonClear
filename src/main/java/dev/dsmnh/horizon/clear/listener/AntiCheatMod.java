@@ -1,9 +1,9 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package dev.dsmnh.horizon.clear.listener;
 
 import dev.dsmnh.horizon.clear.HorizonClear;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
@@ -11,47 +11,21 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.plugin.Plugin;
 
-public class AntiCheatMod
-implements Listener {
-    HorizonClear plugin;
-    private String username = null;
-
-    public AntiCheatMod(HorizonClear plg) {
-        this.plugin = plg;
-        this.username = null;
-        plg.getServer().getPluginManager().registerEvents((Listener)this, (Plugin)plg);
-    }
+/** Opt-in legacy client control-code sender. Each player is scheduled independently on the server thread. */
+public final class AntiCheatMod implements Listener {
+    private final HorizonClear plugin;
+    public AntiCheatMod(HorizonClear plg){ this.plugin=plg; plg.getServer().getPluginManager().registerEvents(this,plg); }
 
     @EventHandler(priority=EventPriority.LOWEST)
-    public void onPlayerJoin(PlayerJoinEvent e) {
-        if (!e.getPlayer().hasPermission("HorizonClear.NoCheck")) {
-            this.username = e.getPlayer().getName();
-            Bukkit.getServer().getScheduler().runTaskLaterAsynchronously((Plugin)this.plugin, new Runnable(){
-
-                @Override
-                public void run() {
-                    AntiCheatMod.this.AsyncSendTask();
-                }
-            }, 0L);
-        }
-    }
-
-    public void AsyncSendTask() {
-        if (this.username == "" || this.username == null) {
-            return;
-        }
-        String name = this.username;
-        this.username = null;
-        Player p = Bukkit.getPlayer((String)name);
-        if (p == null) {
-            return;
-        }
-        for (String code : HorizonClear.AntiCheatModCode) {
-            if (p.isOnline()) continue;
-            p.sendMessage(ChatColor.translateAlternateColorCodes((char)'&', (String)code));
-        }
+    public void onPlayerJoin(final PlayerJoinEvent e){
+        final Player joined=e.getPlayer();
+        if(joined.hasPermission("horizonclear.nocheck")||joined.hasPermission("HorizonClear.NoCheck"))return;
+        final List<String> codes=HorizonClear.AntiCheatModCode; if(codes==null||codes.isEmpty())return;
+        final List<String> snapshot=new ArrayList<String>(codes); final UUID id=joined.getUniqueId();
+        plugin.getServer().getScheduler().runTaskLater(plugin,new Runnable(){ public void run(){
+            Player p=Bukkit.getPlayer(id); if(p==null||!p.isOnline())return;
+            for(String code:snapshot) if(code!=null&&!code.isEmpty())p.sendMessage(ChatColor.translateAlternateColorCodes('&',code));
+        }},20L);
     }
 }
-

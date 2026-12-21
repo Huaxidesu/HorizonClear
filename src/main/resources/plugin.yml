@@ -1,6 +1,6 @@
 name: HorizonClear
 main: dev.dsmnh.horizon.clear.HorizonClear
-version: 0.1.8
+version: 0.1.9
 author: Huaxidesu
 description: Cleanup, salvage and performance safeguards for GTNH 1.7.10
 softdepend: [ProtocolLib]
