@@ -46,7 +46,7 @@ public final class ItemRuntime implements Listener {
     private final Set<ChunkKey> queuedPurges = new HashSet<ChunkKey>();
     private Sweep active;
     private Location lastAlert;
-    private int alertsSent, lastRecheckCount, totalRemoved, totalSalvaged, totalDestroyed;
+    private int alertsSent, lastRecheckCount, totalRemoved, totalSalvaged, totalDestroyed, spawnEvents;
 
     private static final class ChunkKey {
         final UUID world; final int x,z;
@@ -95,9 +95,10 @@ public final class ItemRuntime implements Listener {
     public int minAgeSeconds(){return minAgeSeconds;}
     private ItemStack stack(Item e){try{return e.getItemStack();}catch(Throwable t){return null;}}
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onItemSpawn(ItemSpawnEvent e) {
         if (!denseEnabled) return;
+        spawnEvents++;
         Location l=e.getLocation(); ChunkKey k=new ChunkKey(l.getWorld().getUID(),l.getBlockX()>>4,l.getBlockZ()>>4);
         int n=1; Integer old=estimates.get(k); if(old!=null)n=old+1; estimates.put(k,n);
         int trigger=autoPurge?Math.min(autoThreshold,alertThreshold):alertThreshold;
@@ -198,7 +199,7 @@ public final class ItemRuntime implements Listener {
         if("status".equalsIgnoreCase(a[0])){
             Runtime r=Runtime.getRuntime(); long used=(r.totalMemory()-r.freeMemory())/1048576;
             s.sendMessage("§b[HorizonClear] §f清理="+cleanEnabled+" 周期="+periodSeconds+"s MinAge="+minAgeSeconds+"s 回收="+salvageEnabled+" 公共箱="+store.publicStacks()+"/"+store.capacity());
-            s.sendMessage("§f密集检测="+denseEnabled+" 提醒阈值="+alertThreshold+" 自动阈值="+autoThreshold+" 自动清理="+autoPurge+" 最近数量="+lastRecheckCount+" 提醒次数="+alertsSent);
+            s.sendMessage("§f密集检测="+denseEnabled+" 事件="+spawnEvents+" 提醒阈值="+alertThreshold+" 自动阈值="+autoThreshold+" 自动清理="+autoPurge+" 最近数量="+lastRecheckCount+" 提醒次数="+alertsSent);
             s.sendMessage("§f已用堆≈"+used+"MB 累计移除="+totalRemoved+" 回收件数="+totalSalvaged+" 销毁件数="+totalDestroyed);
             return true;
         }
