@@ -46,6 +46,7 @@ public final class ItemRuntime implements Listener {
     private final Set<ChunkKey> queuedPurges = new HashSet<ChunkKey>();
     private Sweep active;
     private Location lastAlert;
+    private Purge retryPurge; private long retryPurgeAt;
     private int alertsSent, lastRecheckCount, totalRemoved, totalSalvaged, totalDestroyed, spawnEvents;
 
     private static final class ChunkKey {
@@ -118,6 +119,7 @@ public final class ItemRuntime implements Listener {
             long rem=(nextSweepAt-now)/1000000000L;
             for(int mark:new int[]{60,10}) if(rem<=mark && lastWarningBucket!=mark){lastWarningBucket=mark; broadcast("§e[HorizonClear] §f掉落物清理将在 §c"+Math.max(0,rem)+" §f秒后开始");}
         }
+        if(retryPurge!=null && now>=retryPurgeAt){purges.add(retryPurge);retryPurge=null;}
         if(active==null && !purges.isEmpty()){
             Purge p=purges.poll(); ChunkKey k=new ChunkKey(p.world,p.x,p.z); queuedPurges.remove(k);
             World w=Bukkit.getWorld(p.world); if(w!=null && w.isChunkLoaded(p.x,p.z)) startSweep(null,false,false,w.getChunkAt(p.x,p.z));
@@ -180,6 +182,7 @@ public final class ItemRuntime implements Listener {
 
     private void finish(Sweep s){
         active=null;
+        if(s.sender==null && !s.automatic && s.only!=null && s.young>0){retryPurge=new Purge(s.only.world,s.only.x,s.only.z);retryPurgeAt=System.nanoTime()+(minAgeSeconds+1)*1000000000L;}
         if(s.salvaged>0 && !s.preview) store.save();
         if(s.preview){
             msg(s.sender,"§b[HorizonClear] §f预览完成：扫描 §e"+s.scanned+" §f堆，可清理 §a"+s.would+" §f堆，年龄保护 §7"+s.young+"§f，类型保护 §7"+s.protectedCount);
