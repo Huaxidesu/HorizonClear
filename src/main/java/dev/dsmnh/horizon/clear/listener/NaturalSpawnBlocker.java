@@ -62,6 +62,7 @@ public class NaturalSpawnBlocker implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCreatureSpawn(CreatureSpawnEvent event) {
+        if (!SpawnRate.apply(event)) return;
         if (!SpawnBlockConfig.enabled) {
             return;
         }
