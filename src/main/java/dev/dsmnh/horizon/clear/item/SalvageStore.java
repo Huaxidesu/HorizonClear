@@ -116,6 +116,9 @@ public final class SalvageStore implements Listener {
         p.openInventory(inv);
     }
 
+    /** Re-render after an in-GUI mutation without settling the transient private items. */
+    private void reopen(Player p, BinHolder old, Kind kind, int page) { old.reopening=true; open(p, kind, page); }
+
     private static ItemStack button(Material m, String name) {
         ItemStack s = new ItemStack(m);
         ItemMeta meta = s.getItemMeta();
@@ -125,7 +128,7 @@ public final class SalvageStore implements Listener {
     }
 
     private static final class BinHolder implements InventoryHolder {
-        final Kind kind; final int page; final int pages; final int maxStacks; Inventory inv;
+        final Kind kind; final int page; final int pages; final int maxStacks; Inventory inv; boolean reopening;
         BinHolder(Kind k, int page, int pages, int max) { this.kind=k; this.page=page; this.pages=pages; this.maxStacks=max; }
         public Inventory getInventory() { return inv; }
     }
@@ -140,8 +143,8 @@ public final class SalvageStore implements Listener {
         List<ItemStack> data = h.kind == Kind.PUBLIC ? pub : privateList(p);
         int raw = e.getRawSlot();
         if (e.getClickedInventory() == e.getInventory()) {
-            if (raw == 45 && h.page > 0) { open(p, h.kind, h.page - 1); return; }
-            if (raw == 53 && h.page + 1 < h.pages) { open(p, h.kind, h.page + 1); return; }
+            if (raw == 45 && h.page > 0) { reopen(p, h, h.kind, h.page - 1); return; }
+            if (raw == 53 && h.page + 1 < h.pages) { reopen(p, h, h.kind, h.page + 1); return; }
             if (raw < 0 || raw >= PAGE_SIZE) return;
             int idx = h.page * PAGE_SIZE + raw;
             if (idx >= data.size()) return;
@@ -149,7 +152,7 @@ public final class SalvageStore implements Listener {
             ItemStack stored = data.remove(idx);
             e.setCursor(stored.clone());
             if (h.kind == Kind.PUBLIC) save();
-            open(p, h.kind, h.page);
+            reopen(p, h, h.kind, h.page);
             return;
         }
         if (h.kind != Kind.PRIVATE) return;
@@ -157,7 +160,7 @@ public final class SalvageStore implements Listener {
         if (cur != null && cur.getType() != Material.AIR) {
             if (addPrivate(p, cur)) {
                 e.setCursor(null);
-                open(p, Kind.PRIVATE, h.page);
+                reopen(p, h, Kind.PRIVATE, h.page);
             }
         }
     }
@@ -167,7 +170,7 @@ public final class SalvageStore implements Listener {
         if (!(e.getInventory().getHolder() instanceof BinHolder)) return;
         if (!(e.getPlayer() instanceof Player)) return;
         BinHolder h = (BinHolder)e.getInventory().getHolder();
-        if (h.kind != Kind.PRIVATE) return;
+        if (h.kind != Kind.PRIVATE || h.reopening) return;
         Player p = (Player)e.getPlayer();
         List<ItemStack> l = priv.remove(p.getUniqueId());
         if (l == null) return;
