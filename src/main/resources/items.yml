@@ -1,0 +1,16 @@
+cleanup:
+  enabled: false
+  period-seconds: 300
+  min-age-seconds: 30
+  budget-ms: 3
+  protected-types: []
+dense:
+  enabled: true
+  alert-threshold: 200
+  auto-purge: false
+  auto-purge-threshold: 500
+  recheck-batch: 4
+  alert-cooldown-seconds: 60
+bins:
+  max-public-stacks: 270
+  salvage-enabled: true
