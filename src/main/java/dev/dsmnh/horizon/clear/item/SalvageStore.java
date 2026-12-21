@@ -88,9 +88,10 @@ public final class SalvageStore implements Listener {
                 else plugin.getLogger().warning("[HorizonClear] 忽略垃圾箱中无法识别的条目: " + o);
             }
             if (pub.size() > maxStacks) {
-                plugin.getLogger().warning("[HorizonClear] 垃圾箱数据超过容量，多余条目保留在失配文件中");
+                File overflow = new File(file.getParentFile(), "binstore.overflow." + System.currentTimeMillis() + ".yml");
+                try { Files.copy(file.toPath(), overflow.toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException copyError) { plugin.getLogger().severe("[HorizonClear] 无法备份超容量垃圾箱，保留原文件不截断: " + copyError.getMessage()); return; }
+                plugin.getLogger().warning("[HorizonClear] 公共箱条目超过当前容量，完整原始数据已备份为 " + overflow.getName() + "，运行时仅加载容量内条目");
                 while (pub.size() > maxStacks) pub.remove(pub.size() - 1);
-                save();
             }
         } catch (Throwable t) {
             File bad = new File(file.getParentFile(), "binstore.corrupt." + System.currentTimeMillis() + ".yml");
@@ -174,11 +175,28 @@ public final class SalvageStore implements Listener {
         Player p = (Player)e.getPlayer();
         List<ItemStack> l = priv.remove(p.getUniqueId());
         if (l == null) return;
-        int salvaged = 0, destroyed = 0;
-        for (ItemStack s : l) {
-            if (addPublic(s, false)) salvaged += s.getAmount(); else destroyed += s.getAmount();
-        }
+        int[] counts = settle(l);
         save();
-        if (salvaged + destroyed > 0) p.sendMessage("§b[HorizonClear] §f私人暂存已结算：回收 §a" + salvaged + " §f件，公共箱满销毁 §c" + destroyed + " §f件");
+        if (counts[0] + counts[1] > 0) p.sendMessage("§b[HorizonClear] §f私人暂存已结算：回收 §a" + counts[0] + " §f件，公共箱满销毁 §c" + counts[1] + " §f件");
+    }
+
+    private int[] settle(List<ItemStack> items) {
+        int salvaged = 0, destroyed = 0;
+        for (ItemStack stack : items) {
+            if (stack == null || stack.getType() == Material.AIR) continue;
+            if (addPublic(stack, false)) salvaged += stack.getAmount(); else destroyed += stack.getAmount();
+        }
+        return new int[]{salvaged, destroyed};
+    }
+
+    /** Completes all outstanding private sessions during an orderly plugin shutdown. */
+    public int[] settleAll() {
+        int salvaged = 0, destroyed = 0, sessions = 0;
+        for (UUID id : new ArrayList<UUID>(priv.keySet())) {
+            List<ItemStack> list = priv.remove(id); if (list == null) continue;
+            int[] counts = settle(list); salvaged += counts[0]; destroyed += counts[1]; sessions++;
+        }
+        if (sessions > 0) { save(); plugin.getLogger().info("[bins] shutdown sessions=" + sessions + " salvaged=" + salvaged + " destroyed=" + destroyed); }
+        return new int[]{salvaged, destroyed};
     }
 }

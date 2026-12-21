@@ -233,6 +233,6 @@ public final class ItemRuntime implements Listener {
         }
         return false;
     }
-    public void shutdown(){ if (store != null) store.save(); }
+    public void shutdown(){ if (store != null) { store.settleAll(); store.save(); } }
     private static void runtimeGc(){ /** Single explicit request to the JVM backing the running server. */ Runtime.getRuntime().gc(); }
 }
