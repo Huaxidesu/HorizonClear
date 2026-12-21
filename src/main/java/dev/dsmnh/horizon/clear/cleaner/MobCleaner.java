@@ -16,7 +16,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Animals;
+import org.bukkit.entity.Hanging;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Monster;
+import org.bukkit.entity.Villager;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
 
@@ -403,6 +407,22 @@ public class MobCleaner {
             }
         }
         return new ScanResult(out, named, tamed, boss, namedNames, tamedNames, bossNames);
+    }
+
+    /** Conservative admission check for the opt-in density rule; never bypasses normal protection. */
+    public boolean isDensityCandidate(LivingEntity entity) {
+        try {
+            if (entity == null || entity instanceof Player || entity instanceof Hanging || entity.isDead() || !entity.isValid()) return false;
+            if (!(entity instanceof Monster || entity instanceof Animals || entity instanceof Villager || entity.getType()==org.bukkit.entity.EntityType.SQUID)) return false;
+            if (entity.hasMetadata("NPC") || entity.hasMetadata("MyPet")) return false;
+            String key=NmsAccess.entityKey(entity); if(key==null)key=entity.getType().getName();
+            Object handle=NmsAccess.handle(entity);
+            if(MobClearConfig.isConfiguredBoss(key,handle) || MobType.isBoss(handle) || MobType.isThaumcraftGolem(handle)) return false;
+            String custom=entity.getCustomName(); if(custom!=null && custom.trim().length()>0) return false;
+            if(entity instanceof Tameable && ((Tameable)entity).isTamed()) return false;
+            if(MobClearConfig.contains(MobClearConfig.exclude,key)) return false;
+            return true;
+        } catch(Throwable ignored){ return false; }
     }
 
     /**

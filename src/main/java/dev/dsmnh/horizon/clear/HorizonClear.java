@@ -216,6 +216,8 @@ implements Listener {
         this.getLogger().info("[HorizonClear] 核心已加载；环境 " + version + " / " + intversion);
     }
 
+    public MobCleaner getMobCleaner() { return this.mobCleaner; }
+
     @Override
     public void onDisable() {
         if (this.itemRuntime != null) this.itemRuntime.shutdown();
