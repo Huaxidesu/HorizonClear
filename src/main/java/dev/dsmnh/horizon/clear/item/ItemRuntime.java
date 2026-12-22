@@ -204,6 +204,7 @@ public final class ItemRuntime implements Listener {
             s.sendMessage("§b[HorizonClear] §f清理="+cleanEnabled+" 周期="+periodSeconds+"s MinAge="+minAgeSeconds+"s 回收="+salvageEnabled+" 公共箱="+store.publicStacks()+"/"+store.capacity());
             s.sendMessage("§f密集检测="+denseEnabled+" 事件="+spawnEvents+" 提醒阈值="+alertThreshold+" 自动阈值="+autoThreshold+" 自动清理="+autoPurge+" 最近数量="+lastRecheckCount+" 提醒次数="+alertsSent);
             s.sendMessage("§f已用堆≈"+used+"MB 累计移除="+totalRemoved+" 回收件数="+totalSalvaged+" 销毁件数="+totalDestroyed);
+            s.sendMessage("§f公共箱存储="+(store.nativeCodec()?"原生NBT分页":"兼容编码分页")+" 待写页="+store.dirtyPageCount()+" 写入排队="+store.pendingWrites()+" 已写页="+store.writeCount()+" 写失败="+store.writeFailures());
             return true;
         }
         if("gc".equalsIgnoreCase(a[0])){
@@ -233,6 +234,6 @@ public final class ItemRuntime implements Listener {
         }
         return false;
     }
-    public void shutdown(){ if (store != null) { store.settleAll(); store.save(); } }
+    public void shutdown(){ if (store != null) { store.settleAll(); store.shutdown(); } }
     private static void runtimeGc(){ /** Single explicit request to the JVM backing the running server. */ Runtime.getRuntime().gc(); }
 }
