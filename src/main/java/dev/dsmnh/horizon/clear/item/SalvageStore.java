@@ -77,6 +77,7 @@ public final class SalvageStore implements Listener {
     private final int maxStacks;
     private final String title;
     private final String prePageName, prePageDes, nextPageName, nextPageDes;
+    private final BogoSortGuard sorterGuard;
     private volatile boolean stopping;
     private volatile int writeCount, writeFailures;
 
@@ -85,6 +86,7 @@ public final class SalvageStore implements Listener {
         this.title=color(title); this.prePageName=color(prePageName); this.prePageDes=color(prePageDes); this.nextPageName=color(nextPageName); this.nextPageDes=color(nextPageDes);
         this.pagesDir=new File(plugin.getDataFolder(),"binstore");
         this.legacyFile=new File(plugin.getDataFolder(),"binstore.yml");
+        this.sorterGuard=new BogoSortGuard(plugin);
         for(int i=0;i<this.maxStacks;i++)freeIds.add(Integer.valueOf(i));
         this.io=Executors.newSingleThreadExecutor(new ThreadFactory(){public Thread newThread(Runnable r){Thread t=new Thread(r,"HorizonClear-BinIO");t.setDaemon(true);return t;}});
         load();
@@ -180,7 +182,7 @@ public final class SalvageStore implements Listener {
 
     private void initializeInventories(){
         for(int page=0;page<pageCount();page++){
-            BinHolder holder=new BinHolder(page);Inventory inv=Bukkit.createInventory(holder,54,title+" §7第§f"+(page+1)+"§7页");holder.inv=inv;bins.add(inv);decorate(holder);
+            BinHolder holder=new BinHolder(page);Inventory inv=Bukkit.createInventory(holder,54,title+" §7第§f"+(page+1)+"§7页");holder.inv=inv;bins.add(inv);sorterGuard.protect(inv);decorate(holder);
         }
         for(Map.Entry<Integer,ItemStack> en:pub.entrySet()){
             int id=en.getKey().intValue();if(id>=0&&id<maxStacks)bins.get(id/PAGE_SIZE).setItem(id%PAGE_SIZE,en.getValue().clone());
