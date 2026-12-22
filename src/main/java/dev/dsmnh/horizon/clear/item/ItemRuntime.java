@@ -37,7 +37,7 @@ public final class ItemRuntime implements Listener {
     private int periodSeconds, minAgeSeconds, budgetMs, autoThreshold, alertThreshold, recheckEveryTicks, alertCooldownSeconds;
     private int maxStacks, rechecksDone;
     private final Set<String> protectedTypes = new HashSet<String>();
-    private long nextSweepAt, lastWarningBucket = -1;
+    private long nextSweepAt; private final dev.dsmnh.horizon.clear.util.CleanupWarningState warnings = new dev.dsmnh.horizon.clear.util.CleanupWarningState();
     private final Map<ChunkKey,Integer> estimates = new HashMap<ChunkKey,Integer>();
     private final Map<ChunkKey,Long> lastQueued = new HashMap<ChunkKey,Long>();
     private final Set<ChunkKey> inQueue = new HashSet<ChunkKey>();
@@ -112,12 +112,13 @@ public final class ItemRuntime implements Listener {
     private void tick(){
         long now=System.nanoTime();
         if(cleanEnabled && active==null && purges.isEmpty() && now>=nextSweepAt){
-            startSweep(null,false,true,null); nextSweepAt=now+periodSeconds*1000000000L; lastWarningBucket=-1;
+            startSweep(null,false,true,null); nextSweepAt=now+periodSeconds*1000000000L; warnings.reset();
             if(active==null)return;
         }
         if(cleanEnabled && active==null && now<nextSweepAt){
             long rem=(nextSweepAt-now)/1000000000L;
-            for(int mark:new int[]{60,10}) if(rem<=mark && lastWarningBucket!=mark){lastWarningBucket=mark; broadcast("§e[HorizonClear] §f掉落物清理将在 §c"+Math.max(0,rem)+" §f秒后开始");}
+            if(warnings.takeLongWarning(rem)) broadcast("§e[HorizonClear] §f掉落物清理将在 §c"+Math.max(0L,rem)+" §f秒后开始");
+            if(warnings.takeShortWarning(rem)) broadcast("§e[HorizonClear] §f掉落物清理将在 §c"+Math.max(0L,rem)+" §f秒后开始");
         }
         if(retryPurge!=null && now>=retryPurgeAt){purges.add(retryPurge);retryPurge=null;}
         if(active==null && !purges.isEmpty()){
