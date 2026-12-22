@@ -20,10 +20,10 @@ import org.bukkit.inventory.ItemStack;
 public final class ItemBlobCodec {
     private static final Charset UTF8=Charset.forName("UTF-8");
     private final NativeCodec nativeCodec; private final AtomicBoolean warned=new AtomicBoolean();
-    public ItemBlobCodec(){ NativeCodec c=null; try{c=new NativeCodec();}catch(Throwable t){System.err.println("[HorizonClear] 原生物品 NBT 编解码不可用，使用兼容编码: "+t);} this.nativeCodec=c; }
+    public ItemBlobCodec(){ NativeCodec c=null; try{c=new NativeCodec();}catch(Throwable t){System.err.println("[肥猫的大胃袋] 原生物品 NBT 编解码不可用，使用兼容编码: "+t);} this.nativeCodec=c; }
     public boolean nativeAvailable(){return nativeCodec!=null;}
     public byte[] encode(ItemStack stack){
-        if(nativeCodec!=null){try{byte[] raw=nativeCodec.encode(stack);byte[] out=new byte[raw.length+1];out[0]=1;System.arraycopy(raw,0,out,1,raw.length);return out;}catch(Throwable t){if(warned.compareAndSet(false,true))System.err.println("[HorizonClear] 原生 NBT 编码失败，当前物品使用兼容编码: "+t);}}
+        if(nativeCodec!=null){try{byte[] raw=nativeCodec.encode(stack);byte[] out=new byte[raw.length+1];out[0]=1;System.arraycopy(raw,0,out,1,raw.length);return out;}catch(Throwable t){if(warned.compareAndSet(false,true))System.err.println("[肥猫的大胃袋] 原生 NBT 编码失败，当前物品使用兼容编码: "+t);}}
         try{return fallbackEncode(stack);}catch(Throwable t){throw new IllegalStateException("物品无法序列化",t);}
     }
     public ItemStack decode(byte[] blob) throws Exception{

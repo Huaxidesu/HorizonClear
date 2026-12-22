@@ -1,11 +1,11 @@
-# HorizonClear 生物自然生成拦截与数量限制配置（1.5.5 起启用）
+# NeverLag 生物自然生成拦截与数量限制配置（1.5.5 起启用）
 #
 # 仅拦截指定原因（默认 NATURAL、CHUNK_GEN）的生物生成，
 # 不影响玩家召唤法术、刷怪蛋（怪物蛋）、刷怪笼、繁殖等其他生成途径。
 # 修改后执行 /neverlag reload 即可生效，无需重启服务端。
 
 # 是否开启本模块（同时控制 Mobs 禁止生成与 Limits 数量限制）
-Enable: false
+Enable: true
 
 # 调试日志：开启后每次拦截或限流都会在控制台打印生物键名、中文名与生成原因
 Debug: false

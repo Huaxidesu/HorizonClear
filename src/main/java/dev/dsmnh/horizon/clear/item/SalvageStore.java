@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,7 +40,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -48,43 +51,49 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Persistent public bin and transient per-player staging.
- * Public items live in stable slots grouped into independent compressed NBT pages.
- * Main thread only mutates in-memory state and captures dirty pages; one ordered I/O worker writes them.
+ * Persistent public bin only. Items live in stable slots grouped into independent compressed
+ * native-NBT pages. The server thread mutates memory and marks dirty pages; one ordered I/O
+ * worker writes them atomically. Player-facing titles and navigation labels are configurable.
  */
 public final class SalvageStore implements Listener {
-    public enum Kind { PUBLIC, PRIVATE }
     public static final int PAGE_SIZE = 45;
     private static final int MAGIC = 0x48435047; // HCPG
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
+    private static final int LEGACY_COMPACT_LAYOUT = 1;
+    private boolean legacyLayout;
     private static final int MAX_ITEM_BYTES = 16 * 1024 * 1024;
     private final JavaPlugin plugin;
     private final File pagesDir;
     private final File legacyFile;
     private final TreeMap<Integer,ItemStack> pub = new TreeMap<Integer,ItemStack>();
+    private final List<Inventory> bins = new ArrayList<Inventory>();
     private final TreeSet<Integer> freeIds = new TreeSet<Integer>();
     private final Map<Integer,byte[]> encoded = new HashMap<Integer,byte[]>();
-    private final Map<UUID,List<ItemStack>> priv = new HashMap<UUID,List<ItemStack>>();
     private final ItemBlobCodec codec = new ItemBlobCodec();
     private final Set<Integer> dirtyPages = java.util.Collections.newSetFromMap(new ConcurrentHashMap<Integer,Boolean>());
     private final ConcurrentLinkedQueue<Integer> retryPages = new ConcurrentLinkedQueue<Integer>();
     private final AtomicInteger pendingWrites = new AtomicInteger();
     private final ExecutorService io;
-    private int maxStacks;
+    private final int maxStacks;
+    private final String title;
+    private final String prePageName, prePageDes, nextPageName, nextPageDes;
     private volatile boolean stopping;
     private volatile int writeCount, writeFailures;
 
-    public SalvageStore(JavaPlugin plugin, int maxStacks) {
+    public SalvageStore(JavaPlugin plugin, int maxStacks, String title, String prePageName, String prePageDes, String nextPageName, String nextPageDes) {
         this.plugin=plugin; this.maxStacks=Math.max(PAGE_SIZE,maxStacks);
+        this.title=color(title); this.prePageName=color(prePageName); this.prePageDes=color(prePageDes); this.nextPageName=color(nextPageName); this.nextPageDes=color(nextPageDes);
         this.pagesDir=new File(plugin.getDataFolder(),"binstore");
         this.legacyFile=new File(plugin.getDataFolder(),"binstore.yml");
         for(int i=0;i<this.maxStacks;i++)freeIds.add(Integer.valueOf(i));
         this.io=Executors.newSingleThreadExecutor(new ThreadFactory(){public Thread newThread(Runnable r){Thread t=new Thread(r,"HorizonClear-BinIO");t.setDaemon(true);return t;}});
         load();
+        initializeInventories();
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,new Runnable(){public void run(){save();}},1L,1L);
-        plugin.getLogger().info("[bins] 公共箱分页存储="+(codec.nativeAvailable()?"原生NBT":"兼容YAML编码")+" 页数="+pageCount()+" 已存="+pub.size()+" 容量="+this.maxStacks);
+        plugin.getLogger().info("[bins] 肥猫的大胃袋分页存储="+(codec.nativeAvailable()?"原生NBT":"兼容YAML编码")+" 页数="+pageCount()+" 已存="+pub.size()+" 容量="+this.maxStacks);
     }
+    private static String color(String text){return org.bukkit.ChatColor.translateAlternateColorCodes('&',text==null?"":text);}
 
     public int publicStacks(){return pub.size();}
     public int capacity(){return maxStacks;}
@@ -95,19 +104,17 @@ public final class SalvageStore implements Listener {
     public boolean nativeCodec(){return codec.nativeAvailable();}
     public int dirtyPageCount(){return dirtyPages.size();}
     private int pageCount(){return (maxStacks+PAGE_SIZE-1)/PAGE_SIZE;}
-    private List<ItemStack> privateList(Player p){List<ItemStack> l=priv.get(p.getUniqueId());if(l==null){l=new ArrayList<ItemStack>();priv.put(p.getUniqueId(),l);}return l;}
 
     /** Encodes the incoming stack once, assigns a stable slot, and marks only its page dirty. */
     public boolean addPublic(ItemStack stack,boolean saveNow){
         if(stack==null||stack.getType()==Material.AIR||stack.getAmount()<=0||stopping)return false;
         Integer id=freeIds.pollFirst();if(id==null)return false;
-        try{ItemStack copy=stack.clone();byte[] blob=codec.encode(copy);pub.put(id,copy);encoded.put(id,blob);markDirty(id);if(saveNow)save();return true;}
+        try{ItemStack copy=stack.clone();byte[] blob=codec.encode(copy);pub.put(id,copy);encoded.put(id,blob);markDirty(id.intValue());int pg=id.intValue()/PAGE_SIZE;if(bins.size()>pg)bins.get(pg).setItem(id.intValue()%PAGE_SIZE,copy.clone());if(saveNow)save();return true;}
         catch(Throwable t){freeIds.add(id);plugin.getLogger().severe("[bins] 物品编码失败，未入库: "+t);return false;}
     }
     private void markDirty(int id){dirtyPages.add(Integer.valueOf(id/PAGE_SIZE));}
-    public boolean addPrivate(Player p,ItemStack stack){if(stack==null||stack.getType()==Material.AIR||stack.getAmount()<=0)return false;List<ItemStack> l=privateList(p);if(l.size()>=PAGE_SIZE)return false;l.add(stack.clone());return true;}
 
-    /** Non-blocking flush: capture changed pages on the caller (server) thread and enqueue writes. */
+    /** Non-blocking flush: capture changed pages on the server thread and enqueue writes. */
     public void save(){
         if(stopping)return;
         Integer retry;while((retry=retryPages.poll())!=null)dirtyPages.add(retry);
@@ -129,7 +136,6 @@ public final class SalvageStore implements Listener {
         for(Integer id:ids){byte[] blob=encoded.get(id);if(blob==null){blob=codec.encode(sub.get(id));encoded.put(id,blob);}out.writeInt(id.intValue()-lo);out.writeInt(blob.length);out.write(blob);}
         out.close();return bytes.toByteArray();
     }
-
     private void writePage(int page,byte[] payload)throws Exception{
         if(!pagesDir.isDirectory()&&!pagesDir.mkdirs())throw new IOException("无法创建存储目录 "+pagesDir.getName());
         File target=new File(pagesDir,fileName(page)),temp=new File(pagesDir,fileName(page)+".tmp");
@@ -143,17 +149,26 @@ public final class SalvageStore implements Listener {
         boolean loadedAny=false;
         if(pagesDir.isDirectory()){File[] files=pagesDir.listFiles();if(files!=null){for(File file:files){String n=file.getName();if(!n.startsWith("public-")||!n.endsWith(".hcz"))continue;loadedAny=true;int page;try{page=Integer.parseInt(n.substring(7,n.length()-4));}catch(Exception bad){continue;}if(page<0||page>=pageCount()){plugin.getLogger().warning("[bins] 忽略超出容量的页文件 "+n);continue;}loadPage(file,page);}}}
         if(!loadedAny&&legacyFile.isFile())migrateLegacy();
+        else if(legacyLayout)reindexLegacyLayout();
+    }
+    /** One-time upgrade from pre-0.4.2 compacting pages to persistent fixed slots. Later gaps are never compacted. */
+    private void reindexLegacyLayout(){
+        TreeMap<Integer,ItemStack> rebuilt=new TreeMap<Integer,ItemStack>();Map<Integer,byte[]> blobs=new HashMap<Integer,byte[]>();int next=0;
+        for(java.util.Map.Entry<Integer,ItemStack> en:pub.entrySet()){if(next>=maxStacks)break;rebuilt.put(Integer.valueOf(next),en.getValue());byte[] blob=encoded.get(en.getKey());if(blob!=null)blobs.put(Integer.valueOf(next),blob);next++;}
+        pub.clear();pub.putAll(rebuilt);encoded.clear();encoded.putAll(blobs);freeIds.clear();for(int i=next;i<maxStacks;i++)freeIds.add(Integer.valueOf(i));
+        dirtyPages.clear();for(int i=0;i<pageCount();i++)dirtyPages.add(Integer.valueOf(i));
+        plugin.getLogger().info("[bins] 已迁移旧紧凑布局到固定槽位: stacks="+next+" 页="+pageCount());save();
     }
     private void loadPage(File file,int page){
         try{
             byte[] payload=readCompressed(file);DataInputStream in=new DataInputStream(new ByteArrayInputStream(payload));
-            if(in.readInt()!=MAGIC)throw new IOException("magic mismatch");int fmt=in.readInt();if(fmt!=FORMAT)throw new IOException("unsupported format "+fmt);int storedPage=in.readInt();if(storedPage!=page)throw new IOException("page id mismatch");int count=in.readInt();if(count<0||count>PAGE_SIZE)throw new IOException("invalid count "+count);
+            if(in.readInt()!=MAGIC)throw new IOException("magic mismatch");int fmt=in.readInt();if(fmt!=FORMAT&&fmt!=LEGACY_COMPACT_LAYOUT)throw new IOException("unsupported format "+fmt);if(fmt==LEGACY_COMPACT_LAYOUT)legacyLayout=true;int storedPage=in.readInt();if(storedPage!=page)throw new IOException("page id mismatch");int count=in.readInt();if(count<0||count>PAGE_SIZE)throw new IOException("invalid count "+count);
             for(int i=0;i<count;i++){int local=in.readInt(),len=in.readInt();if(local<0||local>=PAGE_SIZE||len<=0||len>MAX_ITEM_BYTES)throw new IOException("invalid record header");int id=page*PAGE_SIZE+local;if(id>=maxStacks)throw new IOException("slot beyond capacity");byte[] blob=new byte[len];in.readFully(blob);ItemStack stack=codec.decode(blob);pub.put(Integer.valueOf(id),stack);encoded.put(Integer.valueOf(id),blob);freeIds.remove(Integer.valueOf(id));}
             if(in.read()!=-1)throw new IOException("trailing bytes");
         }catch(Throwable t){File bad=new File(pagesDir,file.getName()+".corrupt."+System.currentTimeMillis());try{Files.move(file.toPath(),bad.toPath(),StandardCopyOption.REPLACE_EXISTING);}catch(IOException ignored){}plugin.getLogger().severe("[bins] 页 "+page+" 损坏，已隔离为 "+bad.getName()+"；不加载该页: "+t);}
     }
     private static byte[] readCompressed(File file)throws IOException{
-        GZIPInputStream in=new GZIPInputStream(new java.io.FileInputStream(file),8192);ByteArrayOutputStream out=new ByteArrayOutputStream(2048);try{byte[] buf=new byte[8192];int n,total=0;while((n=in.read(buf))>0){total+=n;if(total>64*1024*1024)throw new IOException("page too large");out.write(buf,0,n);}}finally{in.close();}return out.toByteArray();
+        GZIPInputStream in=new GZIPInputStream(new FileInputStream(file),8192);ByteArrayOutputStream out=new ByteArrayOutputStream(2048);try{byte[] buf=new byte[8192];int n,total=0;while((n=in.read(buf))>0){total+=n;if(total>64*1024*1024)throw new IOException("page too large");out.write(buf,0,n);}}finally{in.close();}return out.toByteArray();
     }
     private void migrateLegacy(){
         try{
@@ -163,47 +178,82 @@ public final class SalvageStore implements Listener {
         }catch(Throwable t){plugin.getLogger().severe("[bins] 旧 binstore.yml 读取失败，保留原文件: "+t);}
     }
 
-    public void open(Player p,Kind kind,int page){
-        List<ItemStack> data=kind==Kind.PUBLIC?new ArrayList<ItemStack>(pub.values()):privateList(p);int pages=Math.max(1,(data.size()+PAGE_SIZE-1)/PAGE_SIZE);if(page<0)page=0;if(page>=pages)page=pages-1;
-        BinHolder holder=new BinHolder(kind,page,pages,maxStacks);String title=(kind==Kind.PUBLIC?"公共垃圾箱":"私人垃圾箱")+" - 第"+(page+1)+"页";Inventory inv=Bukkit.createInventory(holder,54,title);holder.inv=inv;render(holder,p);p.openInventory(inv);
+    private void initializeInventories(){
+        for(int page=0;page<pageCount();page++){
+            BinHolder holder=new BinHolder(page);Inventory inv=Bukkit.createInventory(holder,54,title+" §7第§f"+(page+1)+"§7页");holder.inv=inv;bins.add(inv);decorate(holder);
+        }
+        for(Map.Entry<Integer,ItemStack> en:pub.entrySet()){
+            int id=en.getKey().intValue();if(id>=0&&id<maxStacks)bins.get(id/PAGE_SIZE).setItem(id%PAGE_SIZE,en.getValue().clone());
+        }
     }
-    private static ItemStack button(Material m,String name){ItemStack s=new ItemStack(m);ItemMeta meta=s.getItemMeta();meta.setDisplayName(name);s.setItemMeta(meta);return s;}
-
-    /** Repaints the existing inventory in place; no close event or new inventory object is produced. */
-    private void render(BinHolder h,Player p){
-        List<ItemStack> list;if(h.kind==Kind.PUBLIC)list=new ArrayList<ItemStack>(pub.values());else list=privateList(p);
-        h.pages=Math.max(1,(list.size()+PAGE_SIZE-1)/PAGE_SIZE);if(h.page>=h.pages)h.page=h.pages-1;if(h.page<0)h.page=0;
-        Inventory inv=h.inv;for(int i=0;i<54;i++)inv.setItem(i,null);int start=h.page*PAGE_SIZE;for(int i=0;i<PAGE_SIZE&&start+i<list.size();i++)inv.setItem(i,list.get(start+i).clone());
-        if(h.page>0)inv.setItem(45,button(Material.PAPER,"§9上一页"));if(h.page+1<h.pages)inv.setItem(53,button(Material.PAPER,"§9下一页"));inv.setItem(49,button(h.kind==Kind.PUBLIC?Material.CHEST:Material.ENDER_CHEST,h.kind==Kind.PUBLIC?"§e公共回收箱":"§e暂存物品后关闭界面转入公共箱"));
+    private static ItemStack button(Material m,String name,String lore){
+        ItemStack s=new ItemStack(m);s.setAmount(Math.max(1,m.getMaxStackSize()));ItemMeta meta=s.getItemMeta();meta.setDisplayName(name);if(lore!=null&&lore.length()>0)meta.setLore(java.util.Collections.singletonList(lore));s.setItemMeta(meta);return s;
+    }
+    private static ItemStack filler(){ItemStack s=new ItemStack(Material.STAINED_GLASS_PANE,Math.max(1,Material.STAINED_GLASS_PANE.getMaxStackSize()),(short)15);ItemMeta m=s.getItemMeta();m.setDisplayName("§r");s.setItemMeta(m);return s;}
+    /** Bottom row belongs exclusively to controls; full placeholder stacks stop native shift-click from using those slots. */
+    private void decorate(BinHolder h){
+        Inventory inv=h.inv;for(int i=PAGE_SIZE;i<54;i++)inv.setItem(i,filler());inv.setItem(45,button(Material.BOOK,prePageName,prePageDes));inv.setItem(53,button(Material.BOOK,nextPageName,nextPageDes));inv.setItem(49,button(Material.CHEST,title,"§7肥猫的大胃袋 · 第 §f"+(h.page+1)+" §7页"));
     }
     private static final class BinHolder implements InventoryHolder{
-        final Kind kind;int page,pages;final int maxStacks;Inventory inv;BinHolder(Kind k,int page,int pages,int max){this.kind=k;this.page=page;this.pages=pages;this.maxStacks=max;}public Inventory getInventory(){return inv;}
+        final int page;Inventory inv;BinHolder(int page){this.page=page;}public Inventory getInventory(){return inv;}
     }
 
-    @EventHandler(priority=EventPriority.LOWEST)
-    public void onClick(InventoryClickEvent e){
-        if(!(e.getInventory().getHolder() instanceof BinHolder))return;BinHolder h=(BinHolder)e.getInventory().getHolder();e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player))return;Player p=(Player)e.getWhoClicked();
-        if(e.getClickedInventory()==e.getInventory()){
-            int raw=e.getRawSlot();if(raw==45&&h.page>0){h.page--;render(h,p);return;}if(raw==53&&h.page+1<h.pages){h.page++;render(h,p);return;}if(raw<0||raw>=PAGE_SIZE)return;
-            if(e.getCursor()!=null&&e.getCursor().getType()!=Material.AIR)return;
-            if(h.kind==Kind.PUBLIC){
-                List<Integer> ids=new ArrayList<Integer>(pub.keySet());int index=h.page*PAGE_SIZE+raw;if(index>=ids.size())return;Integer id=ids.get(index);ItemStack stored=pub.remove(id);encoded.remove(id);freeIds.add(id);markDirty(id.intValue());e.setCursor(stored.clone());save();render(h,p);
-            }else{
-                List<ItemStack> data=privateList(p);int index=h.page*PAGE_SIZE+raw;if(index>=data.size())return;e.setCursor(data.remove(index).clone());render(h,p);
-            }
-            return;
+    private void removeStored(int id){pub.remove(Integer.valueOf(id));encoded.remove(Integer.valueOf(id));freeIds.add(Integer.valueOf(id));markDirty(id);}
+    private boolean updateStored(int id,ItemStack stack){
+        try{byte[] blob=codec.encode(stack.clone());pub.put(Integer.valueOf(id),stack);encoded.put(Integer.valueOf(id),blob);markDirty(id);return true;}
+        catch(Throwable t){plugin.getLogger().severe("[bins] 更新槽位编码失败: "+t);return false;}
+    }
+    private static boolean empty(ItemStack s){return s==null||s.getType()==Material.AIR||s.getAmount()<=0;}
+
+    /** Mirrors native inventory changes made by Minecraft itself into the durable id-to-stack model. */
+    private boolean syncPage(BinHolder h){
+        boolean changed=false;
+        for(int slot=0;slot<PAGE_SIZE;slot++){
+            int id=h.page*PAGE_SIZE+slot;ItemStack now=h.inv.getItem(slot);ItemStack old=pub.get(Integer.valueOf(id));
+            if(empty(now)){if(old!=null){removeStored(id);changed=true;}}
+            else if(old==null||!old.equals(now)){if(updateStored(id,now.clone()))changed=true;}
         }
-        if(h.kind!=Kind.PRIVATE)return;ItemStack cur=e.getCursor();if(cur!=null&&cur.getType()!=Material.AIR){if(addPrivate(p,cur)){e.setCursor(null);render(h,p);}}
+        if(changed)save();return changed;
     }
 
-    @EventHandler
-    public void onClose(InventoryCloseEvent e){
-        if(!(e.getInventory().getHolder() instanceof BinHolder)||!(e.getPlayer() instanceof Player))return;BinHolder h=(BinHolder)e.getInventory().getHolder();if(h.kind!=Kind.PRIVATE)return;Player p=(Player)e.getPlayer();List<ItemStack> l=priv.remove(p.getUniqueId());if(l==null)return;int[] counts=settle(l);save();if(counts[0]+counts[1]>0)p.sendMessage("§b[HorizonClear] §f私人暂存已结算：回收 §a"+counts[0]+" §f件，公共箱满销毁 §c"+counts[1]+" §f件");
+    public void open(Player p,int page){
+        if(bins.isEmpty())return;if(page<0)page=0;if(page>=bins.size())page=bins.size()-1;p.openInventory(bins.get(page));
     }
-    private int[] settle(List<ItemStack> items){int salvaged=0,destroyed=0;for(ItemStack stack:items){if(stack==null||stack.getType()==Material.AIR)continue;if(addPublic(stack,false))salvaged+=stack.getAmount();else destroyed+=stack.getAmount();}return new int[]{salvaged,destroyed};}
-    /** Completes all outstanding private sessions during an orderly plugin shutdown. */
-    public int[] settleAll(){int salvaged=0,destroyed=0,sessions=0;for(UUID id:new ArrayList<UUID>(priv.keySet())){List<ItemStack> list=priv.remove(id);if(list==null)continue;int[] c=settle(list);salvaged+=c[0];destroyed+=c[1];sessions++;}if(sessions>0){save();plugin.getLogger().info("[bins] 停用结算 sessions="+sessions+" salvaged="+salvaged+" destroyed="+destroyed);}return new int[]{salvaged,destroyed};}
-    /** Drains ordered asynchronous writes, then synchronously persists any failed or still-dirty pages. */
+
+    /** Only reserved control slots are cancelled. Data slots are handled natively by Minecraft, exactly like a chest. */
+    @EventHandler(priority=EventPriority.LOWEST)
+    public void beforeClick(InventoryClickEvent e){
+        Inventory top=e.getView().getTopInventory();if(!(top.getHolder() instanceof BinHolder))return;BinHolder h=(BinHolder)top.getHolder();int raw=e.getRawSlot();if(raw<0||raw>=top.getSize())return;if(raw<PAGE_SIZE)return;
+        e.setCancelled(true);
+        if(!(e.getWhoClicked() instanceof Player))return;
+        if(raw==45||raw==53){int next=raw==45?(h.page+bins.size()-1)%bins.size():(h.page+1)%bins.size();((Player)e.getWhoClicked()).openInventory(bins.get(next));}
+    }
+    @EventHandler(priority=EventPriority.MONITOR)
+    public void afterClick(InventoryClickEvent e){
+        if(e.isCancelled())return;Inventory top=e.getView().getTopInventory();if(top.getHolder() instanceof BinHolder)syncPage((BinHolder)top.getHolder());
+    }
+    @EventHandler(priority=EventPriority.LOWEST)
+    public void beforeDrag(InventoryDragEvent e){
+        Inventory top=e.getView().getTopInventory();if(!(top.getHolder() instanceof BinHolder))return;
+        for(Integer raw:e.getRawSlots())if(raw.intValue()>=PAGE_SIZE&&raw.intValue()<top.getSize()){e.setCancelled(true);return;}
+    }
+    @EventHandler(priority=EventPriority.MONITOR)
+    public void afterDrag(InventoryDragEvent e){
+        if(e.isCancelled())return;Inventory top=e.getView().getTopInventory();if(top.getHolder() instanceof BinHolder)syncPage((BinHolder)top.getHolder());
+    }
+
+    /** Empties the public bin. Used by the configured automatic digest and explicitly by debug tooling. */
+    public int clearAll(){
+        int count=pub.size();for(Integer id:new ArrayList<Integer>(pub.keySet()))markDirty(id.intValue());for(Inventory inv:bins)for(int slot=0;slot<PAGE_SIZE;slot++)inv.setItem(slot,null);pub.clear();encoded.clear();freeIds.clear();for(int i=0;i<maxStacks;i++)freeIds.add(Integer.valueOf(i));save();return count;
+    }
+    /** Adds generated full stacks until the public bin holds target stacks. Debug-only caller gates access. */
+    public int debugFill(int target, Material material){
+        int goal=Math.min(maxStacks,Math.max(0,target)),added=0;
+        while(pub.size()<goal){ItemStack stack=new ItemStack(material,Math.max(1,material.getMaxStackSize()));if(!addPublic(stack,false))break;added++;}
+        save();return added;
+    }
+
+    /** Drains ordered asynchronous writes, then synchronously persists failed or still-dirty pages. */
     public void shutdown(){
         stopping=true;
         Integer late;while((late=retryPages.poll())!=null)dirtyPages.add(late);

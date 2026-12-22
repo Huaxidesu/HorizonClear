@@ -31,11 +31,11 @@ public final class AntiInvEditorGuard {
                     try {
                         StructureModifier<?> m=e.getPacket().getItemModifier();
                         Object nms=asNms.invoke(null,m.read(0));
-                        if(nms!=null && Boolean.TRUE.equals(hasTag.invoke(nms))){e.setCancelled(true);p.sendMessage(ChatColor.GREEN+"[HorizonClear] 请不要使用携带非法 NBT 的编辑物品。");}
+                        if(nms!=null && Boolean.TRUE.equals(hasTag.invoke(nms))){e.setCancelled(true);p.sendMessage(ChatColor.GREEN+"[肥猫的大胃袋] 请不要使用携带非法 NBT 的编辑物品。");}
                     } catch (Throwable ignored) {}
                 }
             });
-            plugin.getLogger().info("[HorizonClear] 已启用 AntiInvEditor（ProtocolLib，Crucible NMS 适配）");
-        } catch(Throwable t){plugin.getLogger().warning("[HorizonClear] AntiInvEditor 不可用，仅该模块失效: "+t);}
+            plugin.getLogger().info("[肥猫的大胃袋] 已启用 AntiInvEditor（ProtocolLib，Crucible NMS 适配）");
+        } catch(Throwable t){plugin.getLogger().warning("[肥猫的大胃袋] AntiInvEditor 不可用，仅该模块失效: "+t);}
     }
 }

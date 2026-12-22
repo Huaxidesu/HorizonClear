@@ -28,7 +28,7 @@ public final class MobClearConfig {
     /** 清理前的预警秒数，已去重并按从大到小排好；空表示不预警。 */
     public static final List<Integer> warningAt = new ArrayList<Integer>();
     /** 预警文案，%TIME% 替换成剩余秒数。 */
-    public static String warningMessage = "&b[HorizonClear] &a生物清理将在 &e%TIME% &a秒后开始，请及时离开刷怪场";
+    public static String warningMessage = "&b[肥猫的大胃袋] &a生物清理将在 &e%TIME% &a秒后开始，请及时离开刷怪场";
     public static boolean cleanHostile = true;
     public static boolean cleanFriendly = true;
     public static boolean cleanNeutral = true;
@@ -44,7 +44,7 @@ public final class MobClearConfig {
     public static boolean clearAutoNamed = true;
     /** 类名里带 Boss 的实体一律当 Boss 保护（防没实现血条接口的模组 Boss 被误清）。 */
     public static boolean protectBossNamed = true;
-    public static String message = "&b[HorizonClear]&a本次清理了 &c%COUNT% &a只生物";
+    public static String message = "&b[肥猫的大胃袋]&a本次清理了 &c%COUNT% &a只生物";
     /** 命名牌生物的保留说明，%NAMED% 为数量；置空则不播报。 */
     public static String namedMessage = "&7（命名的 &f%NAMED% &7只太硬，卡牙，这次没吃）";
     /** 驯服宠物的保留说明，%TAMED% 为数量。 */
@@ -237,7 +237,7 @@ public final class MobClearConfig {
                 in.close();
             }
         } catch (Throwable t) {
-            plugin.getLogger().warning("[HorizonClear] 生成 mobclear.yml 失败: " + t);
+            plugin.getLogger().warning("[肥猫的大胃袋] 生成 mobclear.yml 失败: " + t);
         }
     }
 }

@@ -71,7 +71,7 @@ public class MobCleaner {
     public void reload() {
         cancel();
         if (!MobClearConfig.enabled) {
-            plugin.getLogger().info("[HorizonClear] 生物清理未开启（mobclear.yml 的 Enable）");
+            plugin.getLogger().info("[肥猫的大胃袋] 生物清理未开启（mobclear.yml 的 Enable）");
             return;
         }
         elapsed = 0;
@@ -84,7 +84,7 @@ public class MobCleaner {
             }
         }, 20L, 20L);
         StringBuilder sb = new StringBuilder();
-        sb.append("[HorizonClear] 生物清理已开启，每 ").append(MobClearConfig.delaySeconds).append(" 秒一次");
+        sb.append("[肥猫的大胃袋] 生物清理已开启，每 ").append(MobClearConfig.delaySeconds).append(" 秒一次");
         if (MobClearConfig.warningAt.isEmpty()) {
             sb.append("，未设置预警");
         } else {
@@ -138,7 +138,7 @@ public class MobCleaner {
             text = ChatColor.translateAlternateColorCodes('&', MobClearConfig.warningMessage)
                     .replace("%TIME%", String.valueOf(seconds));
         } catch (Throwable t) {
-            plugin.getLogger().warning("[HorizonClear] 预警文案处理失败: " + t);
+            plugin.getLogger().warning("[肥猫的大胃袋] 预警文案处理失败: " + t);
             return;
         }
         try {
@@ -146,12 +146,12 @@ public class MobCleaner {
             if (MobClearConfig.debug) {
                 // 注意：broadcastMessage 的返回值是「送达的权限订阅者数」，控制台等非玩家也会计入，
                 // 不等于在线玩家数，所以两个值都打出来，避免排查时误判。
-                plugin.getLogger().info("[HorizonClear] 预警已播报（剩 " + seconds + " 秒，在线玩家 "
+                plugin.getLogger().info("[肥猫的大胃袋] 预警已播报（剩 " + seconds + " 秒，在线玩家 "
                         + Bukkit.getOnlinePlayers().size() + "，广播回执 " + got + "）: " + text);
             }
         } catch (Throwable t) {
             // 服务端关停过程中广播可能抛异常，不影响下一轮清理
-            plugin.getLogger().warning("[HorizonClear] 预警播报失败: " + t);
+            plugin.getLogger().warning("[肥猫的大胃袋] 预警播报失败: " + t);
         }
     }
 
@@ -202,7 +202,7 @@ public class MobCleaner {
                     }
                 }
             } catch (Throwable t) {
-                sender.sendMessage("§c[HorizonClear] 读取世界 " + world.getName() + " 实体失败: " + t);
+                sender.sendMessage("§c[肥猫的大胃袋] 读取世界 " + world.getName() + " 实体失败: " + t);
             }
         }
         List<BossStat> list = new ArrayList<BossStat>(stats.values());
@@ -215,7 +215,7 @@ public class MobCleaner {
                 return b.count - a.count;
             }
         });
-        sender.sendMessage("§b[HorizonClear] §7世界生物 §f" + total + " §7只，§f" + list.size() + " §7类，"
+        sender.sendMessage("§b[肥猫的大胃袋] §7世界生物 §f" + total + " §7只，§f" + list.size() + " §7类，"
                 + "其中受保护 §f" + bossTotal + " §7只");
         sender.sendMessage("§7★ = 会被保留（Boss / 神秘时代傀儡），· = 按普通生物处理");
         int shown = 0;
@@ -269,7 +269,7 @@ public class MobCleaner {
     public boolean trigger(final Mode mode, final String filter, final CommandSender sender) {
         if (!running.compareAndSet(false, true)) {
             if (sender != null) {
-                sender.sendMessage("§c[HorizonClear] 已有清理任务正在执行，请稍后再试");
+                sender.sendMessage("§c[肥猫的大胃袋] 已有清理任务正在执行，请稍后再试");
             }
             return false;
         }
@@ -286,11 +286,11 @@ public class MobCleaner {
                     }
                 }
             } catch (Throwable t) {
-                plugin.getLogger().warning("[HorizonClear] 读取世界 " + world.getName() + " 实体失败: " + t);
+                plugin.getLogger().warning("[肥猫的大胃袋] 读取世界 " + world.getName() + " 实体失败: " + t);
             }
         }
         if (sender != null) {
-            sender.sendMessage("§a[HorizonClear] 正在异步扫描 " + snapshot.size() + " 个生物实体...");
+            sender.sendMessage("§a[肥猫的大胃袋] 正在异步扫描 " + snapshot.size() + " 个生物实体...");
         }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, new Runnable() {
             @Override
@@ -300,7 +300,7 @@ public class MobCleaner {
                     result = classify(snapshot, mode, filter);
                 } catch (Throwable t) {
                     running.set(false);
-                    plugin.getLogger().severe("[HorizonClear] 清理扫描失败: " + t);
+                    plugin.getLogger().severe("[肥猫的大胃袋] 清理扫描失败: " + t);
                     t.printStackTrace();
                     return;
                 }
@@ -546,11 +546,11 @@ public class MobCleaner {
     private void removeBatched(ScanResult scan, final Mode mode, final long start, final CommandSender sender) {
         if (scan.candidates.isEmpty()) {
             running.set(false);
-            String msg = "§7[HorizonClear] 没有符合条件的生物需要清理" + keepSummary(scan);
+            String msg = "§7[肥猫的大胃袋] 没有符合条件的生物需要清理" + keepSummary(scan);
             if (sender != null) {
                 sender.sendMessage(msg);
             }
-            plugin.getLogger().info("[HorizonClear] 清理结束：没有符合条件的生物" + keepSummary(scan));
+            plugin.getLogger().info("[肥猫的大胃袋] 清理结束：没有符合条件的生物" + keepSummary(scan));
             lastSummary = "没有符合条件的生物" + keepSummary(scan);
             return;
         }
@@ -592,10 +592,10 @@ public class MobCleaner {
                     }
                 }
             } catch (Throwable t) {
-                sender.sendMessage("§c[HorizonClear] 读取世界 " + world.getName() + " 实体失败: " + t);
+                sender.sendMessage("§c[肥猫的大胃袋] 读取世界 " + world.getName() + " 实体失败: " + t);
             }
         }
-        sender.sendMessage("§b[HorizonClear] §7带自定义名的生物共 §f" + total + " §7只，§f"
+        sender.sendMessage("§b[肥猫的大胃袋] §7带自定义名的生物共 §f" + total + " §7只，§f"
                 + counts.size() + " §7种名字；§f" + infernalNames.size() + " §7种带精英怪标记");
         List<Map.Entry<String, Integer>> list = new ArrayList<Map.Entry<String, Integer>>(counts.entrySet());
         Collections.sort(list, new Comparator<Map.Entry<String, Integer>>() {
@@ -628,7 +628,7 @@ public class MobCleaner {
         long now = System.currentTimeMillis();
         int remain = (int) Math.max(0, Math.ceil((nextRunAt - now) / 1000.0D));
         StringBuilder head = new StringBuilder();
-        head.append("§b[HorizonClear] §7生物清理：").append(MobClearConfig.enabled ? "§a开启" : "§c关闭");
+        head.append("§b[肥猫的大胃袋] §7生物清理：").append(MobClearConfig.enabled ? "§a开启" : "§c关闭");
         head.append(" §7· 周期 §f").append(MobClearConfig.delaySeconds).append(" §7秒");
         if (!MobClearConfig.warningAt.isEmpty()) {
             head.append(" §7· 预警提前 ");
@@ -684,7 +684,7 @@ public class MobCleaner {
         running.set(false);
         long elapsed = System.currentTimeMillis() - start;
         lastSummary = total + " 只，耗时 " + elapsed + " 毫秒" + keepSummary(scan);
-        plugin.getLogger().info("[HorizonClear] 清理完成：" + total + " 只，耗时 " + elapsed + " 毫秒"
+        plugin.getLogger().info("[肥猫的大胃袋] 清理完成：" + total + " 只，耗时 " + elapsed + " 毫秒"
                 + keepSummary(scan));
         if (total > 0) {
             try {
@@ -693,11 +693,11 @@ public class MobCleaner {
             }
             catch (Throwable t) {
                 // 播报出问题（例如换服后聊天组件类缺失）也不能挡住执行者这条回执
-                plugin.getLogger().warning("[HorizonClear] 播报失败: " + t);
+                plugin.getLogger().warning("[肥猫的大胃袋] 播报失败: " + t);
             }
         }
         if (sender != null) {
-            sender.sendMessage("§a[HorizonClear] 清理完成，共 " + total + " 只，耗时 " + elapsed + " 毫秒");
+            sender.sendMessage("§a[肥猫的大胃袋] 清理完成，共 " + total + " 只，耗时 " + elapsed + " 毫秒");
         }
     }
 

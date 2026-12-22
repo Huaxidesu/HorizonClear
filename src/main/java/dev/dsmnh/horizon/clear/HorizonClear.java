@@ -212,8 +212,8 @@ implements Listener {
         if (Boolean.TRUE.equals(AntiCrashSign)) new AntiCrashSign(this);
         if (Boolean.TRUE.equals(AntCrashChat)) new AntiCrashChat(this);
         if (Boolean.TRUE.equals(AntiRail)) new AntiInfiniteRail(this);
-        if (Boolean.TRUE.equals(AntiInvEditor)) { try { new AntiInvEditorGuard(this); } catch (Throwable t) { this.getLogger().warning("[HorizonClear] AntiInvEditor 已禁用: " + t); } }
-        this.getLogger().info("[HorizonClear] 核心已加载；环境 " + version + " / " + intversion);
+        if (Boolean.TRUE.equals(AntiInvEditor)) { try { new AntiInvEditorGuard(this); } catch (Throwable t) { this.getLogger().warning("[肥猫的大胃袋] AntiInvEditor 已禁用: " + t); } }
+        this.getLogger().info("[肥猫的大胃袋] 核心已加载；环境 " + version + " / " + intversion);
     }
 
     public MobCleaner getMobCleaner() { return this.mobCleaner; }
@@ -222,7 +222,7 @@ implements Listener {
     public void onDisable() {
         if (this.itemRuntime != null) this.itemRuntime.shutdown();
         Bukkit.getScheduler().cancelTasks(this);
-        this.getLogger().info("[HorizonClear] 已停用");
+        this.getLogger().info("[肥猫的大胃袋] 已停用");
     }
 
     public void LoadConfig() {
@@ -348,7 +348,7 @@ implements Listener {
      */
     private void dumpBroadcast(CommandSender sender) {
         List<Player> players = new ArrayList<Player>(Bukkit.getOnlinePlayers());
-        sender.sendMessage("§b[HorizonClear] §7getOnlinePlayers: §f" + players.size());
+        sender.sendMessage("§b[肥猫的大胃袋] §7getOnlinePlayers: §f" + players.size());
         for (Player player : players) {
             sender.sendMessage("§7  - §f" + player.getName() + " §7@ " + player.getWorld().getName()
                     + "（isOnline=" + player.isOnline() + "）");
@@ -356,46 +356,43 @@ implements Listener {
         try {
             Set<Permissible> subs = Bukkit.getPluginManager()
                     .getPermissionSubscriptions("bukkit.broadcast.user");
-            sender.sendMessage("§b[HorizonClear] §7bukkit.broadcast.user 订阅者: §f" + subs.size());
+            sender.sendMessage("§b[肥猫的大胃袋] §7bukkit.broadcast.user 订阅者: §f" + subs.size());
             for (Permissible permissible : subs) {
                 sender.sendMessage("§7  - §f" + permissible.getClass().getName() + " §7: " + permissible);
             }
         } catch (Throwable t) {
-            sender.sendMessage("§c[HorizonClear] 读取广播订阅表失败: " + t);
+            sender.sendMessage("§c[肥猫的大胃袋] 读取广播订阅表失败: " + t);
         }
     }
 
     public boolean onCommand(CommandSender sender, Command cmnd, String label, String[] args) {
-        if (!(sender instanceof Player) || sender.isOp() || sender.hasPermission("horizonclear.admin")) {
-            if (args.length >= 2 && "mobs".equalsIgnoreCase(args[0])) {
-                if (this.mobCleaner == null) { sender.sendMessage(ChatColor.RED + "[HorizonClear] 生物清理模块未初始化"); return true; }
-                String mode = args[1];
-                if ("all".equalsIgnoreCase(mode)) this.mobCleaner.trigger(MobCleaner.Mode.ALL, null, sender);
-                else if ("now".equalsIgnoreCase(mode)) this.mobCleaner.trigger(MobCleaner.Mode.NOW, null, sender);
-                else if ("key".equalsIgnoreCase(mode) && args.length >= 3) this.mobCleaner.trigger(MobCleaner.Mode.KEY, args[2], sender);
-                else { sender.sendMessage(ChatColor.AQUA + "[HorizonClear] /hclear mobs <now|all|key> [实体ID]"); return true; }
-                return true;
-            }
-            if (this.itemRuntime != null && this.itemRuntime.handle(sender, args)) return true;
-            if (args.length >= 1 && "reload".equalsIgnoreCase(args[0])) {
-                this.LoadConfig(); this.mobCleaner.reload(); if (this.itemRuntime != null) this.itemRuntime.reload();
-                sender.sendMessage(ChatColor.AQUA + "[HorizonClear] 核心配置已重载；旧模块配置以下次启动为准");
-                return true;
-            }
-            sender.sendMessage(ChatColor.AQUA + "[HorizonClear] 命令：/hclear status | mobs <now|all|key> | items <preview|now> | bin <public|private> | dense <status|tp|purge> | gc | reload");
-        } else {
-            sender.sendMessage(ChatColor.RED + "[HorizonClear] 权限不足");
+        boolean isAdmin = !(sender instanceof Player) || sender.isOp() || sender.hasPermission("horizonclear.admin");
+        if (args.length >= 2 && "mobs".equalsIgnoreCase(args[0])) {
+            if (!isAdmin) { sender.sendMessage(ChatColor.RED + "[肥猫的大胃袋] 你没有权限使用生物清理命令"); return true; }
+            if (this.mobCleaner == null) { sender.sendMessage(ChatColor.RED + "[肥猫的大胃袋] 生物清理模块未初始化"); return true; }
+            String mode=args[1];
+            if ("all".equalsIgnoreCase(mode)) this.mobCleaner.trigger(MobCleaner.Mode.ALL,null,sender);
+            else if ("now".equalsIgnoreCase(mode)) this.mobCleaner.trigger(MobCleaner.Mode.NOW,null,sender);
+            else if ("key".equalsIgnoreCase(mode) && args.length>=3) this.mobCleaner.trigger(MobCleaner.Mode.KEY,args[2],sender);
+            else sender.sendMessage(ChatColor.AQUA+"[肥猫的大胃袋] /hclear mobs <now|all|key> [实体ID]");
+            return true;
         }
+        if (args.length >= 1 && "reload".equalsIgnoreCase(args[0]) && isAdmin) {
+            this.LoadConfig();if(this.mobCleaner!=null)this.mobCleaner.reload();if(this.itemRuntime!=null)this.itemRuntime.reload();
+            sender.sendMessage(ChatColor.AQUA+"[肥猫的大胃袋] 配置已重载；红石等旧模块配置以下次启动为准");return true;
+        }
+        if (this.itemRuntime != null && this.itemRuntime.handle(sender,args)) return true;
+        sender.sendMessage(ChatColor.AQUA+"[肥猫的大胃袋] 输入 /hclear help 或 /hc help 查看帮助");
         return true;
     }
 
     private boolean handleClear(CommandSender sender, String[] args) {
         if (this.mobCleaner == null) {
-            sender.sendMessage(ChatColor.RED + "[HorizonClear] 生物清理模块未初始化");
+            sender.sendMessage(ChatColor.RED + "[肥猫的大胃袋] 生物清理模块未初始化");
             return true;
         }
         if (args.length < 2) {
-            sender.sendMessage(ChatColor.AQUA + "[HorizonClear] " + ChatColor.WHITE + "/neverlag clear <all|now|实体ID>");
+            sender.sendMessage(ChatColor.AQUA + "[肥猫的大胃袋] " + ChatColor.WHITE + "/neverlag clear <all|now|实体ID>");
             sender.sendMessage(ChatColor.GRAY + "  all    清理敌对、友好、中立全部生物");
             sender.sendMessage(ChatColor.GRAY + "  now    按 mobclear.yml 的类别立即清理一次并播报");
             sender.sendMessage(ChatColor.GRAY + "  实体ID 只清理该种生物，如 zombie、Thaumcraft.Wisp、僵尸");

@@ -1,16 +1,82 @@
-cleanup:
+# 肥猫的大胃袋
+# HorizonClear 的清理与回收配置：频率、播报与模式沿用生产配置。
+PublicDustbin:
+  Enable: true
+  Action: "&b打开了"
+  Name: "&c&l肥猫的大胃袋"
+  Size: 162
+  PrePageName: "&9上一页"
+  PrePageDes: "&9点此上一页"
+  NextPageName: "&9下一页"
+  NextPageDes: "&9点此下一页"
+  ClearInterval: 4
+  WhiteListName:
+    - "§q§s"
+  Message:
+    Reminder: "&3&l[肥猫的大胃袋] &a大胃袋突然多出 &e%amount% &a件垃圾&7"
+    Button: "&b[&e点此打开肥猫的大胃袋&b]"
+    ButtonInfo: "这是个肥猫的大胃袋"
+    Clear: "&3&l[肥猫的大胃袋] &a避免垃圾过多, 大胃袋消化完毕!"
+ClearItem:
+  Time: 600
+  ChunkMaxItems: 10000
+  MinAge: 60
+  WhiteList:
+    - "EXTRABOTANY_GAIATABLET"
+    - "BOTANIA_MANATABLET"
+    - "APPLIEDENERGISTICS2_ITEMITEMCRYSTALSEED"
+    - "BEACON"
+    - "BOTANIA_MANARINGGREATER"
+    - "THAUMCRAFT_ITEMELDRITCHOBJECT"
+    - "BOTANIA_TERRAPICK"
+  ItemFrame: false
+  Boat: false
+  ExpBall: true
+  FallingBlock: true
+  Painting: false
+  Minecart: true
+  Arrow: true
+  Snowball: true
+  Message:
+    ClearPre: "&c[警告] &6大肥猫将会在 &e%time%秒 &6后开始吃饭，请及时捡起掉落物!"
+    ClearStart: "&c[警告] &6大肥猫正在开始吃饭，请保管好您的贵重物品，注意安全!"
+    Clear: "&d[提示] &6本次大肥猫共吃掉了 &e%count% &6件掉落物."
+    ClearWorld: "&d[提示] &6地图 &e%world% &6被大肥猫吃掉了 &e%count% &6件掉落物."
+    ClearChunkMaxItems: "&4[警告] &b世界：%world%  &e坐标：%X% %Y% %Z%  &4附近出现大量掉落物，肥猫全部吃掉了&d(请勿乱扔垃圾)"
+DenseDrop:
+  Enable: true
+  Threshold: 1000
+  PurgeBatch: 500
+  AlertCooldown: 180
+  NearbyRadius: 32
+  Message:
+    LineHead: "&3&l[肥猫的大胃袋] &a%world% &a%count% 件垃圾，肥猫开炫！"
+    LineCoord: "&7开饭点：&f%X% %Y% %Z%"
+    LinePlayers: "&7围观群众：&f%players%"
+    NearbyMore: "&7等%more%人"
+    Alert: "&3&l[肥猫的大胃袋] &f%world% &a%count% 件垃圾，开炫！"
+    TpButton: " &b[围观]"
+    TpInfo: "肥猫喊你过去围观(仅管理员)"
+    CleanButton: " &c[喂猫]"
+    CleanInfo: "把这堆垃圾喂给肥猫，一口吞进大胃袋(仅管理员)"
+    NoPermission: "&c肥猫只认管理员，你还不够格"
+    NoNearby: "空无一人"
+    BadTarget: "&c肥猫找不到这个饭点"
+    TpSuccess: "&a到饭点了，围观愉快"
+    PurgeResult: "&3&l[肥猫的大胃袋] &f一口气吞了 &e%count% &f件，&e%dustbin% &f件进袋"
+CleaningTips:
+  Enable: true
+  WorldAlias:
+    world: 主世界
+    DIM1: 末地
+    DIM-1: 地狱
+    zc: 主城
+    sc: 生存世界
+    dp: 地皮世界
+Runtime:
+  CleanupBudgetMs: 3
+  DenseRecheckBatch: 4
+  SalvageEnabled: true
+  MaxNearbyNames: 2
+debug:
   enabled: false
-  period-seconds: 300
-  min-age-seconds: 30
-  budget-ms: 3
-  protected-types: []
-dense:
-  enabled: true
-  alert-threshold: 200
-  auto-purge: false
-  auto-purge-threshold: 500
-  recheck-batch: 4
-  alert-cooldown-seconds: 60
-bins:
-  max-public-stacks: 270
-  salvage-enabled: true
