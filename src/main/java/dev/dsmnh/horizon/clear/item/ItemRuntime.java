@@ -266,14 +266,13 @@ public final class ItemRuntime implements Listener {
         if(s.only!=null){
             if(s.automatic){if(s.removed>0){String m=chunkClearedText(s.chunks!=null&&s.chunks.length>0?s.chunks[0]:null,s);broadcast(m);}}
             else if(s.sender!=null){String m=text("DenseDrop.Message.PurgeResult","&3&l[肥猫的大胃袋] &f一口气吞了 &e%count% &f件，&e%dustbin% &f件进袋").replace("%count%",String.valueOf(s.removed)).replace("%dustbin%",String.valueOf(s.salvagedStacks)).replace("%world%",worldAlias(sampleWorldName(s))).replace("%chunkX%",String.valueOf(s.only.x)).replace("%chunkZ%",String.valueOf(s.only.z));msg(s.sender,m);}
-            return;
-        }
-        if(s.automatic){
+        }else if(s.automatic){
             if(!tipsTotal){for(Map.Entry<String,Integer> en:s.byWorld.entrySet())broadcast(text("ClearItem.Message.ClearWorld","&d[提示] &6地图 &e%world% &6被大肥猫吃掉了 &e%count% &6件掉落物.").replace("%world%",worldAlias(en.getKey())).replace("%count%",String.valueOf(en.getValue())));}
             if(binEnabled)sendBinReminder(s.salvagedStacks);
             if(tipsTotal)broadcast(text("ClearItem.Message.Clear","&d[提示] &6本次大肥猫共吃掉了 &e%count% &6件掉落物.").replace("%count%",String.valueOf(s.removed)));
             if(binEnabled&&binClearInterval>0){cleanCycles++;if(cleanCycles%binClearInterval==0){int removed=store.clearAll();digests++;broadcast(text("PublicDustbin.Message.Clear","&3&l[肥猫的大胃袋] &a避免垃圾过多, 大胃袋消化完毕!"));plugin.getLogger().info("[bins] digest removedStacks="+removed+" cycle="+cleanCycles);}}
         }else if(s.sender!=null){msg(s.sender,P+"清理完成：移除 §e"+s.removed+" §f件，装袋 §a"+s.salvagedStacks+" §f堆，保留(年龄/类型) §7"+s.young+"/"+s.protectedCount);}
+        if(binEnabled)store.compactAfterCleanup();
     }
     private String sampleWorldName(Sweep s){return s.sample==null?"":s.sample.getWorld().getName();}
     private String chunkClearedText(org.bukkit.Chunk chunk,Sweep s){
@@ -301,7 +300,7 @@ public final class ItemRuntime implements Listener {
         if(!admin(s)){if(a.length>=2&&"dense".equalsIgnoreCase(a[0]))s.sendMessage(text("DenseDrop.Message.NoPermission","&c肥猫只认管理员，你还不够格"));else s.sendMessage("§c你没有权限使用这个指令");return true;}
         if("status".equalsIgnoreCase(a[0])){
             Runtime r=Runtime.getRuntime();long used=(r.totalMemory()-r.freeMemory())/1048576;
-            s.sendMessage(P+"清理="+cleanEnabled+" 间隔="+periodSeconds+"s MinAge="+minAgeSeconds+"s 装袋="+(salvageEnabled&&binEnabled)+" 大胃袋="+store.publicStacks()+"/"+store.capacity());
+            s.sendMessage(P+"清理="+cleanEnabled+" 间隔="+periodSeconds+"s MinAge="+minAgeSeconds+"s 装袋="+(salvageEnabled&&binEnabled)+" 大胃袋="+store.publicStacks()+"/"+store.capacity()+" 整理次数="+store.compactCount()+" 最近回收堆数="+store.lastReclaimedStacks());
             s.sendMessage("§f密集提醒="+denseEnabled+" 阈值="+alertThreshold+" 即时清理阈值="+autoThreshold+" 自动="+(autoPurge&&autoThreshold>0)+" 事件="+spawnEvents+" 最近复核="+lastRecheckCount+" 提醒="+alertsSent);
             s.sendMessage("§f已用堆≈"+used+"MB 累计移除="+totalRemoved+" 入袋堆数="+totalSalvaged+"件 销毁="+totalDestroyed+" 大胃袋消化次数="+digests+" 轮次="+cleanCycles);
             s.sendMessage("§f大胃袋存储="+(store.nativeCodec()?"原生NBT分页":"兼容编码分页")+" 待写页="+store.dirtyPageCount()+" 写入排队="+store.pendingWrites()+" 已写页="+store.writeCount()+" 写失败="+store.writeFailures());
